@@ -32,6 +32,7 @@
 <meta property="og:image:alt" content="Sudhanshu Shukla&#x27;s AI Lab: AI and generative AI engineering and research">
 <!-- ailab:head:start --><script defer src="/assets/vue-3.5.13.global.prod.js"></script><link rel="stylesheet" href="/assets/ailab-chrome.css?v=20261223-p16"><script src="/assets/ailab-chrome.js?v=20261223-p16" defer></script><script defer src="/assets/privacy.js?v=20261124-consent2"></script><link rel="alternate" type="application/rss+xml" title="Sudhanshu Shukla’s AI Lab" href="https://su394611-del.github.io/feed.xml"><!-- ailab:head:end -->
 <link rel="stylesheet" href="page-details.css">
+<link rel="stylesheet" href="/assets/diagrams/diagrams.css?v=20261230-1">
 </head>
 <body>
   <a class="skip" href="#main">Skip to main content</a>
@@ -83,7 +84,83 @@
         <article class="step"><span class="step-num">05 / EVALUATION</span><h3>Inspect evaluation outputs</h3><p>Calculate accuracy and weighted F1, generate a classification report and inspect the confusion matrix on the validation split.</p></article>
         <article class="step"><span class="step-num">06 / INFERENCE</span><h3>Classify new messages</h3><p>Tokenize incoming text, run the trained model in inference mode and return its predicted category, top score and scores for every label.</p></article>
       </div>
-    </section>
+    
+<!-- diagrams:start · from the project wiki, by su394611-del.github.io/tools/diagrams/build.py -->
+<div class="dia-set" v-pre>
+<h3 class="dia-heading">Interactive diagrams</h3>
+<p class="dia-lead">Zoom in, drag around, or select a box to see what it connects to. More in the <a href="https://github.com/su394611-del/Transformers-Training/wiki" target="_blank" rel="noopener noreferrer">project wiki</a>.</p>
+<div class="dia-tabs" role="tablist" aria-label="Diagrams" hidden><button type="button" role="tab" id="dia-tab-1" aria-controls="dia-panel-1">System</button><button type="button" role="tab" id="dia-tab-2" aria-controls="dia-panel-2">Control flow</button><button type="button" role="tab" id="dia-tab-3" aria-controls="dia-panel-3">Training sequence</button></div>
+<div class="dia-panel" id="dia-panel-1" role="tabpanel" aria-labelledby="dia-tab-1">
+<p class="dia-cap">Full fine-tuning and the frozen-backbone comparison, from data to inference.</p>
+<div class="dia" tabindex="0" role="region" aria-label="Diagram: System"><pre class="mermaid" data-label="System diagram" data-w="1071" data-h="1161">
+flowchart TD
+    A[30 hardcoded labeled support messages] --&gt; B[Stratified train/validation split 24/6]
+    B --&gt; C[Hugging Face DatasetDict]
+    C --&gt; D[AutoTokenizer: distilbert-base-uncased]
+    D --&gt; E[DataCollatorWithPadding]
+    E --&gt; F{Experiment}
+    F --&gt; G[Full fine-tuning: DistilBERT + head trainable]
+    F --&gt; H[Frozen DistilBERT + trainable pre_classifier/classifier]
+    G --&gt; I[Trainer: train/evaluate]
+    H --&gt; J[Trainer: train/evaluate]
+    I --&gt; K[Accuracy, weighted F1, report, confusion matrix]
+    J --&gt; L[Accuracy and weighted F1 comparison]
+    I --&gt; M[Saved best full model and tokenizer]
+    M --&gt; N[Inference on sample queries]
+</pre></div>
+</div>
+<div class="dia-panel" id="dia-panel-2" role="tabpanel" aria-labelledby="dia-tab-2">
+<p class="dia-cap">The order in which the script runs its functions.</p>
+<div class="dia" tabindex="0" role="region" aria-label="Diagram: Control flow"><pre class="mermaid" data-label="Control flow diagram" data-w="336" data-h="1344">
+flowchart TD
+    Start[Import and seed] --&gt; Dataset[RAW_DATA + LABEL2ID]
+    Dataset --&gt; Split[train_test_split stratified]
+    Split --&gt; Map[dataset.map tokenize_function]
+    Map --&gt; Args[create_training_arguments]
+    Args --&gt; Build[create_trainer]
+    Build --&gt; Run[trainer.train]
+    Run --&gt; Save[trainer.save_model + tokenizer.save_pretrained]
+    Save --&gt; Eval[trainer.evaluate + trainer.predict]
+    Eval --&gt; Classify[classify_query]
+    Classify --&gt; Freeze[Freeze model_frozen.distilbert parameters]
+    Freeze --&gt; Train2[frozen_trainer.train + evaluate]
+    Train2 --&gt; Compare[Print metrics comparison]
+</pre></div>
+</div>
+<div class="dia-panel" id="dia-panel-3" role="tabpanel" aria-labelledby="dia-tab-3">
+<p class="dia-cap">How the data, tokenizer, model and Trainer interact during training.</p>
+<div class="dia" tabindex="0" role="region" aria-label="Diagram: Training sequence"><pre class="mermaid" data-label="Training sequence diagram" data-w="1743" data-h="981">
+sequenceDiagram
+    autonumber
+    participant User as Python/Jupyter user
+    participant Data as Dataset + split
+    participant Tok as AutoTokenizer
+    participant Model as DistilBERT classifier
+    participant Tr as HF Trainer
+    participant Disk as Local artifacts
+    User-&gt;&gt;Data: Create 30 labeled examples, stratified 80/20 split
+    Data-&gt;&gt;Tok: map(tokenize_function)
+    Tok--&gt;&gt;Data: token IDs and attention masks
+    User-&gt;&gt;Model: from_pretrained(distilbert-base-uncased, 4 labels)
+    User-&gt;&gt;Tr: create_trainer(model, args, datasets, collator, metrics)
+    loop 4 epochs, batches of 8
+      Tr-&gt;&gt;Model: forward(batch)
+      Model--&gt;&gt;Tr: logits / loss
+      Tr-&gt;&gt;Model: backward + optimizer step
+      opt epoch evaluation
+        Tr-&gt;&gt;Model: validation forward
+        Model--&gt;&gt;Tr: predictions
+      end
+    end
+    Tr-&gt;&gt;Disk: save_model(best_model)
+    User-&gt;&gt;Tok: save_pretrained(best_model)
+    User-&gt;&gt;Tr: evaluate(), predict()
+    Tr--&gt;&gt;User: accuracy, weighted F1, report/confusion matrix
+</pre></div>
+</div>
+</div>
+<!-- diagrams:end -->
+</section>
 
     <section class="wrap content-section" id="training" aria-labelledby="training-title">
       <div class="heading"><p class="kicker">03 / TRAINING STRATEGIES</p><h2 id="training-title">Full fine-tuning vs. a frozen backbone.</h2><p>The repository includes both configurations, making it possible to inspect differences in trainable parameters, learning rates and evaluation behavior without implying a universal winner.</p></div>
@@ -163,5 +240,7 @@ python -m pip install -r requirements_distilbert.txt
   <script src="page-behavior.js"></script>
 <script src="contact-frame.js"></script>
 
+<script defer src="/assets/diagrams/view.js?v=20261230-1"></script>
+<script defer src="/assets/diagrams/diagrams.js?v=20261230-1"></script>
 </body>
 </html>
